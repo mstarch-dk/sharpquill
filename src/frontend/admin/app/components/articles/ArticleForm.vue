@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CategoryDto, TagDto } from '~/types/api'
-import { ArticleStatus, ContentType, isScheduled, formatDateTime, type ArticleCreateDto, type ArticleUpdateDto, type ArticleAdminDto, type FeaturedImageSize, type LayoutInputDto } from '~/types/article'
+import { countLayoutWords, countWords, readingMinutes } from '~/utils/editorStats'
+import { ArticleStatus, ContentType, isScheduled, formatDateTime, getStatusLabel, type ArticleCreateDto, type ArticleUpdateDto, type ArticleAdminDto, type FeaturedImageSize, type LayoutInputDto } from '~/types/article'
 
 interface Props {
   article?: ArticleAdminDto
@@ -131,7 +132,58 @@ watch(
   { deep: true }
 )
 
-defineExpose({ isDirty, getFormData, markClean })
+// Validates and emits submit; also bound to Ctrl/Cmd+S
+function submit() {
+  if (props.loading) return
+  handleSubmit()
+}
+
+// "Publish" next to "Save draft": switch the status, then save
+function publishNow() {
+  if (props.loading || !validate()) return
+  status.value = ArticleStatus.Published
+  emit('submit', getFormData())
+}
+
+useKeyboardShortcut('mod+s', submit)
+
+defineExpose({ isDirty, getFormData, markClean, submit })
+
+// Title grows with its text (field-sizing does this natively where supported)
+const titleInput = ref<HTMLTextAreaElement | null>(null)
+function resizeTitle() {
+  const el = titleInput.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+watch(title, () => nextTick(resizeTitle))
+onMounted(resizeTitle)
+
+// --- Action bar ---
+const wasPublished = computed(() => props.article?.status === ArticleStatus.Published)
+
+/** The primary button says what the save does: draft, publish, schedule or update the live version. */
+const primaryLabel = computed(() => {
+  if (status.value === ArticleStatus.Draft) return wasPublished.value ? 'Save as draft' : 'Save draft'
+  if (status.value === ArticleStatus.Published) {
+    if (scheduled.value) return 'Schedule'
+    return wasPublished.value ? 'Update' : 'Publish'
+  }
+  return 'Save'
+})
+
+const wordCount = computed(() => useLayoutMode.value ? countLayoutWords(layoutData.value) : countWords(content.value))
+const readingTime = computed(() => readingMinutes(wordCount.value))
+
+// --- SEO snippet preview ---
+const publicPath = computed(() => `${isPage.value ? '/' : '/blog/'}${slug.value || 'slug'}`)
+const snippetTitle = computed(() => metaTitle.value.trim() || title.value.trim() || `Untitled ${entityLabel.value.toLowerCase()}`)
+const snippetDescription = computed(() => metaDescription.value.trim() || excerpt.value.trim())
+
+// Collapsed-section summaries
+const categoryName = computed(() => props.categories?.find(c => c.id === categoryId.value)?.name ?? '')
+const pageStyleLabel = computed(() => pageStyleOptions.find(o => o.value === pageStyle.value)?.label ?? 'Default')
 
 // Generate slug from title
 function generateSlug(text: string): string {
@@ -313,50 +365,81 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
 </script>
 
 <template>
-  <form @submit.prevent="handleSubmit" class="space-y-6">
-    <div class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg p-6">
-      <h2 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-6">
-        {{ isEdit ? `Edit ${entityLabel}` : `Create ${entityLabel}` }}
-      </h2>
+  <form class="lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-6" @submit.prevent="handleSubmit">
+    <!-- Action bar: sticks under the header while writing -->
+    <div class="sticky top-16 z-[5] -mx-4 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-gray-100/90 px-4 py-2.5 backdrop-blur dark:border-gray-800 dark:bg-gray-900/90 sm:-mx-6 sm:px-6 lg:col-span-2 lg:-mx-8 lg:px-8">
+      <div class="flex min-w-0 flex-1 items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+        <ArticlesArticleStatusBadge :status="status" :published-at="publishedAtIso" />
+        <span v-if="wordCount > 0" class="hidden whitespace-nowrap sm:inline" data-testid="word-count">
+          {{ wordCount.toLocaleString('en-US') }} {{ wordCount === 1 ? 'word' : 'words' }} · {{ readingTime }} min read
+        </span>
+        <slot name="status" />
+      </div>
+      <div class="flex items-center gap-2">
+        <slot name="actions" />
+        <UiButton type="button" variant="ghost" size="sm" @click="$emit('cancel')">
+          Close
+        </UiButton>
+        <UiButton
+          v-if="status === ArticleStatus.Draft"
+          type="button"
+          variant="secondary"
+          size="sm"
+          :disabled="loading"
+          @click="publishNow"
+        >
+          Publish
+        </UiButton>
+        <UiButton type="submit" size="sm" :loading="loading" title="Save (Ctrl+S)">
+          {{ primaryLabel }}
+        </UiButton>
+      </div>
+    </div>
 
-      <div class="grid grid-cols-1 gap-6">
+    <!-- Writing column -->
+    <div class="min-w-0 space-y-4">
+      <div class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg px-6 pb-6 pt-5">
         <!-- Title -->
-        <UiInput
+        <label for="article-title" class="sr-only">Title</label>
+        <textarea
+          id="article-title"
+          ref="titleInput"
           v-model="title"
-          label="Title"
-          :placeholder="`Enter ${entityLabel.toLowerCase()} title`"
-          :error="errors.title"
+          rows="1"
           :maxlength="200"
-          required
+          :placeholder="`${entityLabel} title`"
+          class="block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-3xl font-bold leading-tight text-gray-900 placeholder-gray-300 focus:outline-none focus:ring-0 dark:text-gray-100 dark:placeholder-gray-600"
+          @keydown.enter.prevent
         />
+        <p v-if="errors.title" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ errors.title }}</p>
 
         <!-- Slug -->
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Slug <span class="text-red-500">*</span>
-            </label>
-            <label class="flex items-center text-sm text-gray-500 dark:text-gray-400">
-              <input
-                v-model="autoSlug"
-                type="checkbox"
-                class="h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 mr-1.5"
-              />
-              Auto-generate
-            </label>
+        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <div class="flex min-w-0 flex-1 items-center text-gray-500 dark:text-gray-400">
+            <span class="select-none">{{ isPage ? '/' : '/blog/' }}</span>
+            <label for="article-slug" class="sr-only">Slug</label>
+            <input
+              id="article-slug"
+              v-model="slug"
+              :maxlength="200"
+              :disabled="autoSlug"
+              placeholder="slug"
+              class="min-w-0 flex-1 rounded border-0 bg-transparent px-1 py-0.5 text-gray-700 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:cursor-not-allowed disabled:text-gray-400 dark:text-gray-300 dark:disabled:text-gray-500"
+            />
           </div>
-          <UiInput
-            v-model="slug"
-            placeholder="article-slug"
-            :error="errors.slug"
-            :maxlength="200"
-            :disabled="autoSlug"
-            required
-          />
+          <label class="flex items-center text-xs text-gray-500 dark:text-gray-400">
+            <input
+              v-model="autoSlug"
+              type="checkbox"
+              class="mr-1.5 h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-gray-600"
+            />
+            Auto from title
+          </label>
         </div>
+        <p v-if="errors.slug" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ errors.slug }}</p>
 
         <!-- Content Mode Toggle -->
-        <div class="flex items-center gap-3">
+        <div class="mt-5 mb-3 flex items-center gap-3">
           <label class="relative inline-flex items-center cursor-pointer">
             <input
               v-model="useLayoutMode"
@@ -377,8 +460,8 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
         <EditorTipTapEditor
           v-if="!useLayoutMode"
           v-model="content"
-          label="Content"
-          :placeholder="`Write your ${entityLabel.toLowerCase()} content...`"
+          comfortable
+          :placeholder="`Write your ${entityLabel.toLowerCase()}...`"
           :error="errors.content"
         />
 
@@ -387,111 +470,23 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
           <ArticleLayoutEditor v-model="layoutData" />
           <p v-if="errors.layout" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ errors.layout }}</p>
         </div>
-
-        <!-- Featured Image -->
-        <MediaPickerField
-          v-model="featuredImageId"
-          :image-url="featuredImageUrl"
-          label="Featured Image"
-          @update:image-url="featuredImageUrl = $event"
-        />
-
-        <UiSelect
-          v-model="featuredImageSize"
-          :options="featuredImageSizeOptions"
-          label="Featured Image Size"
-        />
-
-        <!-- Excerpt -->
-        <UiTextarea
-          v-model="excerpt"
-          label="Excerpt"
-          placeholder="Brief summary of the article"
-          :error="errors.excerpt"
-          :maxlength="500"
-          :rows="3"
-        />
-
-        <!-- Page Hero Style -->
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Page Style</label>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <button
-              v-for="option in pageStyleOptions"
-              :key="option.value"
-              type="button"
-              class="flex flex-col items-start gap-2 p-3 rounded-lg border-2 text-left transition-all"
-              :class="pageStyle === option.value
-                ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/30'
-                : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'"
-              @click="pageStyle = option.value"
-            >
-              <div class="w-full h-10 rounded-md" :class="option.preview" />
-              <span class="text-xs font-medium text-gray-900 dark:text-gray-100">{{ option.label }}</span>
-              <span class="text-xs text-gray-500 dark:text-gray-400 leading-tight">{{ option.description }}</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
 
-    <!-- SEO Section -->
-    <div class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">SEO</h3>
-
-      <div class="grid grid-cols-1 gap-6">
-        <UiInput
-          v-model="metaTitle"
-          label="Meta Title"
-          placeholder="SEO title (optional)"
-          :error="errors.metaTitle"
-          :maxlength="70"
-        />
-
-        <UiTextarea
-          v-model="metaDescription"
-          label="Meta Description"
-          placeholder="SEO description (optional)"
-          :error="errors.metaDescription"
-          :maxlength="160"
-          :rows="2"
-        />
-      </div>
-    </div>
-
-    <!-- Organization Section (articles only) -->
-    <div v-if="!isPage" class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">Organization</h3>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Category -->
-        <UiSelect
-          v-model="categoryId"
-          :options="categoryOptions"
-          label="Category"
-          placeholder="Select a category"
-        />
-
-        <!-- Status -->
+    <!-- Sidebar -->
+    <aside class="mt-4 space-y-4 lg:sticky lg:top-[8.25rem] lg:mt-0 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:pb-4">
+      <!-- Publish -->
+      <ArticlesFormSection title="Publish" :summary="getStatusLabel(status, publishedAtIso)">
         <UiSelect
           v-model="status"
           :options="statusOptions"
           label="Status"
           required
         />
-
-        <!-- Author Name -->
-        <UiInput
-          v-model="authorName"
-          label="Author Name"
-          placeholder="Display name for the author"
-          :maxlength="200"
-        />
-
-        <!-- Publish Date -->
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Publish Date</label>
+        <div v-if="!isPage">
+          <label for="article-published-at" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Publish date</label>
           <input
+            id="article-published-at"
             v-model="publishedAt"
             type="datetime-local"
             class="block w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
@@ -499,91 +494,159 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
           <p v-if="scheduled" class="mt-1 text-xs font-medium text-blue-700 dark:text-blue-300" data-testid="scheduled-hint">
             Scheduled: goes live {{ formatDateTime(publishedAtIso!) }} (your local time). Hidden on the public site until then.
           </p>
-          <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">Leave empty to use current date when publishing. A future date with status Published schedules the article.</p>
+          <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">Empty = the moment it is published. A future date with status Published schedules it.</p>
         </div>
-      </div>
+        <template v-if="!isPage">
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input
+              v-model="commentsEnabled"
+              type="checkbox"
+              class="mt-0.5 h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500"
+            />
+            <span>
+              <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Enable comments</span>
+              <span class="block text-xs text-gray-500 dark:text-gray-400">Visitors can comment on this article</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input
+              v-model="requiresSignIn"
+              type="checkbox"
+              class="mt-0.5 h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500"
+            />
+            <span>
+              <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Requires sign-in</span>
+              <span class="block text-xs text-gray-500 dark:text-gray-400">Only signed-in website users can read it</span>
+            </span>
+          </label>
+        </template>
+      </ArticlesFormSection>
 
-      <!-- Tags -->
-      <div class="mt-6">
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Tags</label>
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-for="tag in localTags"
-            :key="tag.id"
-            type="button"
-            class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium transition-colors"
-            :class="selectedTagIds.includes(tag.id)
-              ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-800 dark:text-primary-200 ring-2 ring-primary-500'
-              : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
-            @click="toggleTag(tag.id)"
-          >
-            {{ tag.name }}
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium border-2 border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-primary-400 hover:text-primary-600 dark:hover:border-primary-500 dark:hover:text-primary-400 transition-colors"
-            @click="createTagModalOpen = true"
-          >
-            <UiIcon name="plus" class="w-3.5 h-3.5 mr-1" />
-            New Tag
-          </button>
-        </div>
-      </div>
-
-      <ArticlesCreateTagModal
-        :open="createTagModalOpen"
-        @close="createTagModalOpen = false"
-        @created="handleTagCreated"
-      />
-
-      <!-- Comments Toggle -->
-      <div class="mt-6">
-        <label class="flex items-center gap-3 cursor-pointer">
-          <input
-            v-model="commentsEnabled"
-            type="checkbox"
-            class="h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500"
-          />
-          <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Enable comments</span>
-        </label>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 ml-7">Allow visitors to post comments on this article</p>
-      </div>
-
-      <!-- Requires Sign-In Toggle -->
-      <div class="mt-6">
-        <label class="flex items-center gap-3 cursor-pointer">
-          <input
-            v-model="requiresSignIn"
-            type="checkbox"
-            class="h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500"
-          />
-          <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Requires sign-in</span>
-        </label>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 ml-7">Only signed-in website users can view this article</p>
-      </div>
-    </div>
-
-    <!-- Status Section (pages only) -->
-    <div v-if="isPage" class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg p-6">
-      <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">Settings</h3>
-      <div class="max-w-xs">
+      <!-- Organization (articles only) -->
+      <ArticlesFormSection v-if="!isPage" title="Organization" :summary="categoryName">
         <UiSelect
-          v-model="status"
-          :options="statusOptions"
-          label="Status"
-          required
+          v-model="categoryId"
+          :options="categoryOptions"
+          label="Category"
+          placeholder="Select a category"
         />
-      </div>
-    </div>
 
-    <!-- Actions -->
-    <div class="flex justify-end gap-3">
-      <UiButton type="button" variant="secondary" @click="$emit('cancel')">
-        Cancel
-      </UiButton>
-      <UiButton type="submit" :loading="loading">
-        {{ isEdit ? `Update ${entityLabel}` : `Create ${entityLabel}` }}
-      </UiButton>
-    </div>
+        <div>
+          <span class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Tags</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="tag in localTags"
+              :key="tag.id"
+              type="button"
+              class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium transition-colors"
+              :class="selectedTagIds.includes(tag.id)
+                ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-800 dark:text-primary-200 ring-2 ring-primary-500'
+                : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
+              :aria-pressed="selectedTagIds.includes(tag.id)"
+              @click="toggleTag(tag.id)"
+            >
+              {{ tag.name }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border-2 border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-primary-400 hover:text-primary-600 dark:hover:border-primary-500 dark:hover:text-primary-400 transition-colors"
+              @click="createTagModalOpen = true"
+            >
+              <UiIcon name="plus" class="w-3 h-3 mr-1" />
+              New tag
+            </button>
+          </div>
+        </div>
+
+        <UiInput
+          v-model="authorName"
+          label="Author name"
+          placeholder="Display name for the author"
+          :maxlength="200"
+        />
+
+        <ArticlesCreateTagModal
+          :open="createTagModalOpen"
+          @close="createTagModalOpen = false"
+          @created="handleTagCreated"
+        />
+      </ArticlesFormSection>
+
+      <!-- Featured image -->
+      <ArticlesFormSection title="Featured image" :summary="featuredImageId ? 'Set' : 'None'">
+        <MediaPickerField
+          v-model="featuredImageId"
+          :image-url="featuredImageUrl"
+          @update:image-url="featuredImageUrl = $event"
+        />
+        <UiSelect
+          v-model="featuredImageSize"
+          :options="featuredImageSizeOptions"
+          label="Size"
+        />
+      </ArticlesFormSection>
+
+      <!-- Excerpt -->
+      <ArticlesFormSection title="Excerpt" :summary="excerpt ? `${excerpt.length} characters` : 'None'" :open="!!excerpt">
+        <UiTextarea
+          v-model="excerpt"
+          placeholder="Brief summary shown in lists and previews"
+          :error="errors.excerpt"
+          :hint="`${excerpt.length}/500`"
+          :maxlength="500"
+          :rows="4"
+        />
+      </ArticlesFormSection>
+
+      <!-- Page style -->
+      <ArticlesFormSection title="Page style" :summary="pageStyleLabel" :open="false">
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            v-for="option in pageStyleOptions"
+            :key="option.value"
+            type="button"
+            class="flex flex-col items-start gap-1.5 p-2 rounded-lg border-2 text-left transition-all"
+            :class="pageStyle === option.value
+              ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/30'
+              : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'"
+            :title="option.description"
+            :aria-pressed="pageStyle === option.value"
+            @click="pageStyle = option.value"
+          >
+            <div class="w-full h-7 rounded" :class="option.preview" />
+            <span class="text-xs font-medium text-gray-900 dark:text-gray-100">{{ option.label }}</span>
+          </button>
+        </div>
+      </ArticlesFormSection>
+
+      <!-- SEO -->
+      <ArticlesFormSection title="SEO" :summary="metaTitle || metaDescription ? 'Custom' : 'From title and excerpt'" :open="false">
+        <!-- Search result preview -->
+        <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3" data-testid="seo-snippet">
+          <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ publicPath }}</p>
+          <p class="mt-0.5 line-clamp-2 text-sm font-medium text-blue-700 dark:text-blue-300">{{ snippetTitle }}</p>
+          <p class="mt-0.5 line-clamp-3 text-xs text-gray-600 dark:text-gray-400">
+            {{ snippetDescription || 'No description yet: add an excerpt or a meta description.' }}
+          </p>
+        </div>
+        <UiInput
+          v-model="metaTitle"
+          label="Meta title"
+          placeholder="Defaults to the title"
+          :error="errors.metaTitle"
+          :hint="`${metaTitle.length}/70`"
+          :maxlength="70"
+        />
+        <UiTextarea
+          v-model="metaDescription"
+          label="Meta description"
+          placeholder="Defaults to the excerpt"
+          :error="errors.metaDescription"
+          :hint="`${metaDescription.length}/160`"
+          :maxlength="160"
+          :rows="3"
+        />
+      </ArticlesFormSection>
+    </aside>
   </form>
 </template>

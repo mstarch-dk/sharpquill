@@ -32,3 +32,8 @@ h1, h2, h3, h4, h5, h6 {
 @media (max-width: 640px) {
   .prose img[data-size] { max-width: 100% !important; }
 }
+
+/* Native controls (scrollbars, date pickers, selects) follow the admin's dark mode */
+html.dark {
+  color-scheme: dark;
+}

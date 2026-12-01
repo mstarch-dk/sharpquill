@@ -4,6 +4,7 @@ interface Props {
   label?: string
   placeholder?: string
   error?: string
+  hint?: string
   required?: boolean
   disabled?: boolean
   rows?: number
@@ -45,5 +46,6 @@ defineEmits<{
       @input="$emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     />
     <p v-if="error" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+    <p v-else-if="hint" class="mt-1 text-xs text-right text-gray-500 dark:text-gray-400">{{ hint }}</p>
   </div>
 </template>

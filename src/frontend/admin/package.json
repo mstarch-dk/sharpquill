@@ -14,10 +14,12 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.0",
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/manrope": "^5.3.0",
     "@fontsource/source-serif-4": "^5.3.1",
+    "@tiptap/extension-bubble-menu": "^3.35.0",
     "@tiptap/extension-image": "^3.35.0",
     "@tiptap/extensions": "^3.35.0",
     "@tiptap/pm": "^3.35.0",

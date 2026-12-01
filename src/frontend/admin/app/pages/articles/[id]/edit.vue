@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { CategoryDto, TagDto } from '~/types/api'
 import type { ArticleAdminDto, ArticleUpdateDto } from '~/types/article'
+import { saveToastMessage } from '~/utils/saveMessage'
 
 definePageMeta({
   middleware: 'auth'
 })
 
 const route = useRoute()
+const toast = useToast()
 const router = useRouter()
 const { getArticle, updateArticle } = useAdminArticles()
 const { getCategories } = useAdminCategories()
@@ -82,14 +84,16 @@ async function handleSubmit(data: ArticleUpdateDto) {
   error.value = ''
   autoSave.pause()
 
+  const previousStatus = article.value?.status
   try {
     const response = await updateArticle(articleId.value, data)
     article.value = response.data
     formRef.value?.markClean()
-    router.push('/articles')
+    toast.success(saveToastMessage(previousStatus, response.data.status, response.data.publishedAt))
   } catch (e: unknown) {
     const apiError = e as { data?: { error?: { message?: string } } }
     error.value = apiError.data?.error?.message || 'Failed to update article'
+    toast.error(error.value)
   } finally {
     isSaving.value = false
     autoSave.resume()
@@ -138,43 +142,6 @@ async function handleVersionPublished() {
         <li>/</li>
         <li class="text-gray-900 dark:text-gray-100">Edit</li>
 
-        <!-- Preview button + Auto-save / unsaved status indicator -->
-        <li v-if="article" class="ml-auto flex items-center gap-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-            :disabled="isOpeningPreview"
-            @click="handlePreview"
-          >
-            <UiIcon name="eye" class="w-3.5 h-3.5" />
-            Preview
-          </button>
-        </li>
-        <li v-if="article" class="flex items-center gap-1.5 text-xs">
-          <!-- Saving -->
-          <template v-if="autoSave.status.value === 'saving'">
-            <UiLoadingSpinner class="h-3.5 w-3.5 text-gray-400" />
-            <span class="text-gray-400">Saving...</span>
-          </template>
-          <!-- Saved -->
-          <template v-else-if="autoSave.status.value === 'saved'">
-            <UiIcon name="check" class="h-3.5 w-3.5 text-green-500" />
-            <span class="text-green-600 dark:text-green-400">Saved</span>
-          </template>
-          <!-- Error -->
-          <template v-else-if="autoSave.status.value === 'error'">
-            <UiIcon name="warning" class="h-3.5 w-3.5 text-red-500" />
-            <span class="text-red-600 dark:text-red-400">Save failed</span>
-          </template>
-          <!-- Unsaved changes (dirty, but not currently saving) -->
-          <template v-else-if="isDirty">
-            <span class="relative flex h-2 w-2">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-              <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
-            </span>
-            <span class="text-amber-600 dark:text-amber-400">Unsaved changes</span>
-          </template>
-        </li>
       </ol>
     </nav>
 
@@ -201,7 +168,7 @@ async function handleVersionPublished() {
 
     <!-- Content with tabs -->
     <template v-else-if="article">
-      <div v-if="error" class="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+      <div v-if="error" class="mb-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 px-4 py-3 rounded-lg">
         {{ error }}
       </div>
 
@@ -246,7 +213,17 @@ async function handleVersionPublished() {
           @submit="handleSubmit"
           @cancel="handleCancel"
           @change="handleFormChange"
-        />
+        >
+          <template #status>
+            <EditorSaveStatus :status="autoSave.status.value" :dirty="isDirty" />
+          </template>
+          <template #actions>
+            <UiButton type="button" variant="ghost" size="sm" :disabled="isOpeningPreview" title="Saves pending changes, then opens the preview" @click="handlePreview">
+              <UiIcon name="eye" class="w-4 h-4 mr-1" />
+              Preview
+            </UiButton>
+          </template>
+        </ArticlesArticleForm>
       </div>
 
       <div v-show="activeTab === 'versions'">

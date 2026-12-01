@@ -41,8 +41,17 @@ async function viewVersion(versionId: number) {
   }
 }
 
+const { confirm } = useConfirm()
+const toast = useToast()
+
 async function handlePublish(versionId: number) {
-  if (!confirm('Set this version as the published version?')) return
+  const version = versions.value.find(v => v.id === versionId) ?? selectedVersion.value
+  const ok = await confirm({
+    title: 'Publish this version?',
+    message: `Version ${version?.versionNumber ?? ''} becomes what readers see on the site. Your current draft is kept.`,
+    confirmLabel: 'Publish version'
+  })
+  if (!ok) return
 
   isPublishing.value = true
   error.value = ''
@@ -51,6 +60,7 @@ async function handlePublish(versionId: number) {
     emit('versionPublished')
     await loadVersions()
     selectedVersion.value = null
+    toast.success('Version published')
   } catch {
     error.value = 'Failed to publish version'
   } finally {

@@ -4,11 +4,18 @@ interface Props {
   title?: string
 }
 
-defineProps<Props>()
+const props = defineProps<Props>()
 
-defineEmits<{
+const emit = defineEmits<{
   close: []
 }>()
+
+// Escape closes the dialog, like a click on the backdrop
+function onKeydown(event: KeyboardEvent) {
+  if (props.open && event.key === 'Escape') emit('close')
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -44,6 +51,9 @@ defineEmits<{
             >
               <div
                 v-if="open"
+                role="dialog"
+                aria-modal="true"
+                :aria-label="title"
                 class="relative transform overflow-hidden rounded-lg bg-white dark:bg-gray-800 text-left shadow-xl dark:shadow-gray-900/30 transition-all w-full max-w-lg"
               >
                 <!-- Header -->
