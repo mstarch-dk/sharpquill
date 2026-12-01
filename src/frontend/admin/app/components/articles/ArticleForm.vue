@@ -460,7 +460,7 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
     </div>
 
     <!-- Organization Section (articles only) -->
-    <div v-if="!isPage" class="bg-white shadow rounded-lg p-6">
+    <div v-if="!isPage" class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg p-6">
       <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">Organization</h3>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -513,7 +513,7 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
             type="button"
             class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium transition-colors"
             :class="selectedTagIds.includes(tag.id)
-              ? 'bg-primary-100 text-primary-800 ring-2 ring-primary-500'
+              ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-800 dark:text-primary-200 ring-2 ring-primary-500'
               : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
             @click="toggleTag(tag.id)"
           >
@@ -564,7 +564,7 @@ const featuredImageSizeOptions: { value: FeaturedImageSize; label: string; descr
     </div>
 
     <!-- Status Section (pages only) -->
-    <div v-if="isPage" class="bg-white shadow rounded-lg p-6">
+    <div v-if="isPage" class="bg-white dark:bg-gray-800 shadow dark:shadow-gray-900/30 rounded-lg p-6">
       <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">Settings</h3>
       <div class="max-w-xs">
         <UiSelect

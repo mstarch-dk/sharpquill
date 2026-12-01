@@ -84,7 +84,7 @@ onMounted(loadVersions)
     <!-- Version detail modal -->
     <div v-else-if="selectedVersion" class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg">
       <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-        <h3 class="text-lg font-medium">
+        <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100">
           Version {{ selectedVersion.versionNumber }}
           <span class="text-sm text-gray-500 dark:text-gray-400 ml-2">{{ formatDate(selectedVersion.createdAt) }}</span>
         </h3>
@@ -140,7 +140,7 @@ onMounted(loadVersions)
           class="flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-700"
         >
           <div>
-            <span class="font-medium">Version {{ version.versionNumber }}</span>
+            <span class="font-medium text-gray-900 dark:text-gray-100">Version {{ version.versionNumber }}</span>
             <span v-if="version.id === publishedVersionId" class="ml-2 inline-flex items-center px-2 py-0.5 text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 rounded-full">
               Published
             </span>
@@ -155,7 +155,7 @@ onMounted(loadVersions)
             </button>
             <button
               v-if="version.id !== publishedVersionId"
-              class="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-md hover:bg-primary-700 disabled:opacity-50"
+              class="px-3 py-1.5 text-sm text-primary-700 dark:text-primary-300 border border-primary-300 dark:border-primary-700 rounded-md hover:bg-primary-50 dark:hover:bg-primary-900/30 disabled:opacity-50"
               :disabled="isPublishing"
               @click="handlePublish(version.id)"
             >

@@ -6,6 +6,7 @@ import type {
   ArticleListSort,
   ArticleListStatusFilter
 } from '~/types/article'
+import type { ApiError } from '~/types/api'
 
 definePageMeta({
   middleware: 'auth'
@@ -38,6 +39,9 @@ const sortOptions: { value: ArticleListSort, label: string }[] = [
   { value: 'updated', label: 'Recently updated' },
   { value: 'title', label: 'Title A-Z' }
 ]
+
+const config = useRuntimeConfig()
+const siteUrl = ref('')
 
 const categoryOptions = ref<{ value: number, label: string }[]>([])
 const authorOptions = ref<{ value: number, label: string }[]>([])
@@ -116,6 +120,7 @@ const articles = ref<ArticleAdminDto[]>([])
 const totalPages = ref(0)
 const isLoading = ref(true)
 const error = ref('')
+const deleteError = ref('')
 
 // Delete modal state
 const deleteModalOpen = ref(false)
@@ -145,6 +150,11 @@ async function fetchArticles() {
 }
 
 async function loadFilterOptions() {
+  // Public site URL for the "view on site" links (public settings, so every author can read it)
+  $fetch<{ data: { siteUrl?: string } }>(`${config.public.apiBase}/api/v1/settings`)
+    .then((r) => { siteUrl.value = r.data.siteUrl || '' })
+    .catch(() => { /* no links without it */ })
+
   try {
     const categories = await getCategories()
     categoryOptions.value = categories.data.map(c => ({ value: c.id, label: c.name }))
@@ -180,6 +190,7 @@ function handleEdit(article: ArticleAdminDto) {
 
 function handleDeleteClick(article: ArticleAdminDto) {
   articleToDelete.value = article
+  deleteError.value = ''
   deleteModalOpen.value = true
 }
 
@@ -195,6 +206,8 @@ async function handleDeleteConfirm() {
     await fetchArticles()
   } catch (e) {
     console.error('Failed to delete article:', e)
+    const apiError = e as { data?: ApiError }
+    deleteError.value = apiError.data?.error?.message || 'The article could not be deleted. Please try again.'
   } finally {
     isDeleting.value = false
   }
@@ -269,6 +282,7 @@ async function handleDeleteConfirm() {
       :articles="articles"
       :loading="isLoading"
       :filtered="hasFilters"
+      :site-url="siteUrl"
       @edit="handleEdit"
       @delete="handleDeleteClick"
     />
@@ -286,6 +300,7 @@ async function handleDeleteConfirm() {
       :open="deleteModalOpen"
       :article="articleToDelete"
       :loading="isDeleting"
+      :error="deleteError"
       @close="deleteModalOpen = false"
       @confirm="handleDeleteConfirm"
     />
