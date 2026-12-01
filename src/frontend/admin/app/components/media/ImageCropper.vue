@@ -80,7 +80,7 @@ function selectAspect(value: number | undefined) {
         type="button"
         class="px-2 py-1 text-xs rounded-md transition-colors"
         :class="selectedAspect === preset.value
-          ? 'bg-primary-100 text-primary-800 ring-1 ring-primary-500'
+          ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-800 dark:text-primary-200 ring-1 ring-primary-500'
           : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
         @click="selectAspect(preset.value)"
       >

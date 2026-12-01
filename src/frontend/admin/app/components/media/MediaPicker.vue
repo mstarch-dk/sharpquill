@@ -148,7 +148,7 @@ watch(() => props.open, (isOpen) => {
         <div v-if="uploading" class="text-sm text-gray-500 dark:text-gray-400">Uploading...</div>
         <div v-else>
           <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Drag & drop an image or</p>
-          <label class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-primary-700 bg-primary-50 rounded-md cursor-pointer hover:bg-primary-100">
+          <label class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-primary-700 dark:text-primary-300 bg-primary-50 dark:bg-primary-900/30 rounded-md cursor-pointer hover:bg-primary-100 dark:hover:bg-primary-900/50">
             Browse Files
             <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="handleFileSelect" />
           </label>

@@ -8,28 +8,9 @@ const emit = defineEmits<{
 }>()
 
 const route = useRoute()
-const { isAdmin } = useAuth()
 const { isCollapsed, toggle } = useSidebarCollapse()
 
-const navigation = computed(() => {
-  const items = [
-    { name: 'Articles', href: '/articles', icon: 'document' },
-    { name: 'Series', href: '/series', icon: 'rectangle-stack' },
-    { name: 'Pages', href: '/pages', icon: 'page' },
-    { name: 'Categories', href: '/categories', icon: 'folder' },
-    { name: 'Tags', href: '/tags', icon: 'tag' },
-    { name: 'Media', href: '/media', icon: 'photo' },
-    { name: 'Navigation', href: '/navigation', icon: 'bars' },
-    { name: 'Packages', href: '/packages', icon: 'package' },
-    { name: 'Comments', href: '/comments', icon: 'chat' },
-    { name: 'Website Users', href: '/website-users', icon: 'website-users' },
-  ]
-  if (isAdmin.value) {
-    items.push({ name: 'Users', href: '/users', icon: 'users' })
-  }
-  items.push({ name: 'Settings', href: '/settings', icon: 'settings' })
-  return items
-})
+const navigation = useAdminSections()
 
 function isActive(href: string): boolean {
   return route.path === href || route.path.startsWith(`${href}/`)

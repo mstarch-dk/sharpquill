@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CategoryDto, TagDto } from '~/types/api'
 import type { ArticleCreateDto } from '~/types/article'
+import { saveToastMessage } from '~/utils/saveMessage'
 
 definePageMeta({
   middleware: 'auth'
@@ -11,6 +12,7 @@ useHead({
 })
 
 const router = useRouter()
+const toast = useToast()
 const { createArticle } = useAdminArticles()
 const { getCategories } = useAdminCategories()
 const { getTags } = useAdminTags()
@@ -20,6 +22,11 @@ const categories = ref<CategoryDto[]>([])
 const tags = ref<TagDto[]>([])
 const isLoading = ref(false)
 const error = ref('')
+
+// Unsaved-changes guard; after the first save the editor continues on the edit page (with autosave)
+const formRef = ref<InstanceType<typeof import('~/components/articles/ArticleForm.vue').default> | null>(null)
+const isDirty = computed(() => formRef.value?.isDirty ?? false)
+useUnsavedChanges(isDirty)
 
 // Fetch categories and tags
 onMounted(async () => {
@@ -41,11 +48,14 @@ async function handleSubmit(data: ArticleCreateDto) {
   error.value = ''
 
   try {
-    await createArticle(data)
-    router.push('/articles')
+    const response = await createArticle(data)
+    formRef.value?.markClean()
+    toast.success(saveToastMessage(undefined, response.data.status, response.data.publishedAt))
+    await router.replace(`/articles/${response.data.id}/edit`)
   } catch (e: unknown) {
     const apiError = e as { data?: { error?: { message?: string } } }
     error.value = apiError.data?.error?.message || 'Failed to create article'
+    toast.error(error.value)
   } finally {
     isLoading.value = false
   }
@@ -76,6 +86,7 @@ function handleCancel() {
 
     <!-- Form -->
     <ArticlesArticleForm
+      ref="formRef"
       :categories="categories"
       :tags="tags"
       :loading="isLoading"

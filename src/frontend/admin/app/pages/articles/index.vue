@@ -6,6 +6,7 @@ import type {
   ArticleListSort,
   ArticleListStatusFilter
 } from '~/types/article'
+import type { ApiError } from '~/types/api'
 
 definePageMeta({
   middleware: 'auth'
@@ -38,6 +39,8 @@ const sortOptions: { value: ArticleListSort, label: string }[] = [
   { value: 'updated', label: 'Recently updated' },
   { value: 'title', label: 'Title A-Z' }
 ]
+
+const { siteUrl } = useSiteSettings()
 
 const categoryOptions = ref<{ value: number, label: string }[]>([])
 const authorOptions = ref<{ value: number, label: string }[]>([])
@@ -111,11 +114,44 @@ watch(() => filters.value.search, (search) => {
 
 onBeforeUnmount(() => clearTimeout(searchTimer))
 
+// Status tabs with counts. The counts follow search, category and author, but not the status itself.
+const statusTabs: { value: ArticleListStatusFilter | undefined, label: string }[] = [
+  { value: undefined, label: 'All' },
+  { value: 'draft', label: 'Drafts' },
+  { value: 'scheduled', label: 'Scheduled' },
+  { value: 'published', label: 'Published' },
+  { value: 'archived', label: 'Archived' }
+]
+const statusCounts = ref<Record<string, number | undefined>>({})
+const countFilters = computed(() => ({
+  search: filters.value.search,
+  categoryId: filters.value.categoryId,
+  authorId: filters.value.authorId
+}))
+let countRequestId = 0
+
+async function fetchStatusCounts() {
+  const thisRequest = ++countRequestId
+  try {
+    const totals = await Promise.all(statusTabs.map(tab =>
+      getArticles(1, 1, { ...countFilters.value, status: tab.value }).then(r => r.meta?.totalCount)))
+    if (thisRequest !== countRequestId) return
+    statusCounts.value = Object.fromEntries(statusTabs.map((tab, i) => [tab.value ?? 'all', totals[i]]))
+  } catch {
+    // Counts are a convenience: the tabs still filter without them
+  }
+}
+
+watch(() => JSON.stringify(countFilters.value), (now, before) => {
+  if (now !== before && route.name === listRouteName) fetchStatusCounts()
+})
+
 // Data state
 const articles = ref<ArticleAdminDto[]>([])
 const totalPages = ref(0)
 const isLoading = ref(true)
 const error = ref('')
+const deleteError = ref('')
 
 // Delete modal state
 const deleteModalOpen = ref(false)
@@ -170,6 +206,7 @@ watch(() => route.query, () => {
 
 onMounted(() => {
   fetchArticles()
+  fetchStatusCounts()
   loadFilterOptions()
 })
 
@@ -180,6 +217,7 @@ function handleEdit(article: ArticleAdminDto) {
 
 function handleDeleteClick(article: ArticleAdminDto) {
   articleToDelete.value = article
+  deleteError.value = ''
   deleteModalOpen.value = true
 }
 
@@ -193,8 +231,11 @@ async function handleDeleteConfirm() {
     deleteModalOpen.value = false
     articleToDelete.value = null
     await fetchArticles()
+    fetchStatusCounts()
   } catch (e) {
     console.error('Failed to delete article:', e)
+    const apiError = e as { data?: ApiError }
+    deleteError.value = apiError.data?.error?.message || 'The article could not be deleted. Please try again.'
   } finally {
     isDeleting.value = false
   }
@@ -219,18 +260,37 @@ async function handleDeleteConfirm() {
       {{ error }}
     </div>
 
+    <!-- Status tabs -->
+    <nav class="mb-4 flex flex-wrap gap-x-1 border-b border-gray-200 dark:border-gray-700" aria-label="Filter by status">
+      <button
+        v-for="tab in statusTabs"
+        :key="tab.label"
+        type="button"
+        class="-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-2.5 text-sm font-medium transition-colors"
+        :class="filters.status === tab.value
+          ? 'border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300'
+          : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200'"
+        :aria-current="filters.status === tab.value ? 'page' : undefined"
+        @click="updateQuery({ status: tab.value })"
+      >
+        {{ tab.label }}
+        <span
+          v-if="statusCounts[tab.value ?? 'all'] !== undefined"
+          class="rounded-full px-2 py-0.5 text-xs"
+          :class="filters.status === tab.value
+            ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/50 dark:text-primary-200'
+            : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'"
+        >
+          {{ statusCounts[tab.value ?? 'all'] }}
+        </span>
+      </button>
+    </nav>
+
     <!-- Search and filters -->
-    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <div class="sm:col-span-2 lg:col-span-2">
         <ArticlesArticleJumpSearch v-model="searchInput" label="Search" placeholder="Title or text" />
       </div>
-      <UiSelect
-        :model-value="filters.status"
-        :options="statusOptions"
-        label="Status"
-        placeholder="All statuses"
-        @update:model-value="updateQuery({ status: $event })"
-      />
       <UiSelect
         :model-value="filters.categoryId"
         :options="categoryOptions"
@@ -269,6 +329,7 @@ async function handleDeleteConfirm() {
       :articles="articles"
       :loading="isLoading"
       :filtered="hasFilters"
+      :site-url="siteUrl"
       @edit="handleEdit"
       @delete="handleDeleteClick"
     />
@@ -286,6 +347,7 @@ async function handleDeleteConfirm() {
       :open="deleteModalOpen"
       :article="articleToDelete"
       :loading="isDeleting"
+      :error="deleteError"
       @close="deleteModalOpen = false"
       @confirm="handleDeleteConfirm"
     />

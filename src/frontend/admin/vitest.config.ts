@@ -20,8 +20,8 @@ export default defineConfig({
       reportsDirectory: 'coverage',
       // Ratchet: just below the measured coverage. Raise them when coverage grows; never lower them to pass CI.
       thresholds: {
-        lines: 54,
-        branches: 65
+        lines: 64,
+        branches: 73
       }
     },
     projects: [

@@ -18,6 +18,10 @@ const article = ref<ArticlePreviewDto | null>(null)
 const isLoading = ref(true)
 const error = ref('')
 
+useHead({
+  title: () => article.value?.title ? `Preview: ${article.value.title}` : 'Preview'
+})
+
 onMounted(async () => {
   try {
     const response = await getPreview(articleId.value)

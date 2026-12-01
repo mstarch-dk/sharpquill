@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ContentType, type ArticleCreateDto } from '~/types/article'
+import { saveToastMessage } from '~/utils/saveMessage'
 
 definePageMeta({
   middleware: 'auth'
@@ -10,21 +11,30 @@ useHead({
 })
 
 const router = useRouter()
+const toast = useToast()
 const { createPage } = useAdminPages()
 
 const isLoading = ref(false)
 const error = ref('')
+
+// Unsaved-changes guard; after the first save the editor continues on the edit page (with autosave)
+const formRef = ref<InstanceType<typeof import('~/components/articles/ArticleForm.vue').default> | null>(null)
+const isDirty = computed(() => formRef.value?.isDirty ?? false)
+useUnsavedChanges(isDirty)
 
 async function handleSubmit(data: ArticleCreateDto) {
   isLoading.value = true
   error.value = ''
 
   try {
-    await createPage(data)
-    router.push('/pages')
+    const response = await createPage(data)
+    formRef.value?.markClean()
+    toast.success(saveToastMessage(undefined, response.data.status, response.data.publishedAt, 'Page'))
+    await router.replace(`/pages/${response.data.id}/edit`)
   } catch (e: unknown) {
     const apiError = e as { data?: { error?: { message?: string } } }
     error.value = apiError.data?.error?.message || 'Failed to create page'
+    toast.error(error.value)
   } finally {
     isLoading.value = false
   }
@@ -52,6 +62,7 @@ function handleCancel() {
     </div>
 
     <ArticlesArticleForm
+      ref="formRef"
       :content-type="ContentType.Page"
       :loading="isLoading"
       @submit="handleSubmit"

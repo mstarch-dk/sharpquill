@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useEditor, EditorContent } from '@tiptap/vue-3'
+import { BubbleMenu } from '@tiptap/vue-3/menus'
 import { Placeholder } from '@tiptap/extensions'
 import type { MediaDto } from '~/types/media'
 
@@ -10,12 +11,15 @@ interface Props {
   label?: string
   showFullscreenButton?: boolean
   fullscreen?: boolean
+  /** Writing mode for the main article body: larger text, a readable line length and a taller area. */
+  comfortable?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   placeholder: 'Start writing...',
   showFullscreenButton: true,
-  fullscreen: false
+  fullscreen: false,
+  comfortable: false
 })
 
 const emit = defineEmits<{
@@ -30,7 +34,10 @@ const editorClass = computed(() => [
   'max-w-none focus:outline-none px-4 py-3 dark:prose-invert dark:prose-a:text-primary-400',
   props.fullscreen
     ? 'prose prose-base md:prose-lg min-h-[60vh] leading-8'
-    : 'prose prose-sm min-h-[200px]'
+    : props.comfortable
+      // ~70 characters per line, close to the public site, so line breaks and paragraph rhythm look like the result
+      ? 'prose prose-base mx-auto !max-w-[70ch] min-h-[50vh] px-6 py-5 leading-7'
+      : 'prose prose-sm min-h-[200px]'
 ].join(' '))
 
 // Markdown <-> HTML conversion and the document schema live in utils/markdownConversion.ts (unit-tested there)
@@ -113,6 +120,19 @@ onBeforeUnmount(() => {
 
 const showImagePicker = ref(false)
 
+// Bubble menu: formatting for a text selection; not for images or inside code blocks
+interface BubbleContext {
+  editor: { isEditable: boolean, isActive: (name: string) => boolean }
+  from: number
+  to: number
+}
+function shouldShowBubble({ editor, from, to }: BubbleContext): boolean {
+  if (from === to || !editor.isEditable) return false
+  return !editor.isActive('image') && !editor.isActive('codeBlock')
+}
+
+const bubbleButton = 'px-2 py-1 rounded text-sm text-gray-200 hover:bg-gray-700 hover:text-white transition-colors'
+
 function handleImageSelect(media: MediaDto) {
   showImagePicker.value = false
   editor.value?.chain().focus().setImage({
@@ -162,11 +182,16 @@ function handleLinkConfirm({ url, text }: { url: string; text?: string }) {
       {{ label }}
     </label>
     <div
-      class="border rounded-lg overflow-hidden"
+      class="border rounded-lg"
       :class="error ? 'border-red-300 dark:border-red-700' : 'border-gray-300 dark:border-gray-600'"
     >
       <!-- Toolbar -->
-      <div v-if="editor" class="flex flex-wrap items-center gap-1 px-2 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700">
+      <!-- Sticks below the header and the form's action bar while scrolling a long text (top of the overlay in fullscreen) -->
+      <div
+        v-if="editor"
+        class="sticky z-[4] flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-t-lg border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700"
+        :class="fullscreen ? 'top-0' : 'top-[7.75rem]'"
+      >
         <button
           type="button"
           class="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
@@ -315,7 +340,36 @@ function handleLinkConfirm({ url, text }: { url: string; text?: string }) {
       </div>
 
       <!-- Editor content -->
-      <EditorContent :editor="editor" class="bg-white dark:bg-gray-800" />
+      <EditorContent :editor="editor" class="rounded-b-lg bg-white dark:bg-gray-800" />
+
+      <BubbleMenu
+        v-if="editor"
+        :editor="editor"
+        :should-show="shouldShowBubble"
+        :options="{ placement: 'top', offset: 8, flip: true, shift: true }"
+        class="z-50 flex items-center gap-0.5 rounded-lg bg-gray-900 p-1 shadow-lg ring-1 ring-black/20 dark:bg-gray-950 dark:ring-white/10"
+      >
+        <button type="button" :class="[bubbleButton, { 'bg-gray-700 text-white': editor.isActive('bold') }]" title="Bold (Ctrl+B)" @click="editor.chain().focus().toggleBold().run()">
+          <UiIcon name="bold" class="w-4 h-4" />
+        </button>
+        <button type="button" :class="[bubbleButton, { 'bg-gray-700 text-white': editor.isActive('italic') }]" title="Italic (Ctrl+I)" @click="editor.chain().focus().toggleItalic().run()">
+          <UiIcon name="italic" class="w-4 h-4" />
+        </button>
+        <span class="mx-0.5 h-4 w-px bg-gray-600" />
+        <button type="button" :class="[bubbleButton, { 'bg-gray-700 text-white': editor.isActive('heading', { level: 2 }) }]" title="Heading 2" @click="editor.chain().focus().toggleHeading({ level: 2 }).run()">
+          <span class="text-xs font-bold">H2</span>
+        </button>
+        <button type="button" :class="[bubbleButton, { 'bg-gray-700 text-white': editor.isActive('heading', { level: 3 }) }]" title="Heading 3" @click="editor.chain().focus().toggleHeading({ level: 3 }).run()">
+          <span class="text-xs font-bold">H3</span>
+        </button>
+        <button type="button" :class="[bubbleButton, { 'bg-gray-700 text-white': editor.isActive('blockquote') }]" title="Quote" @click="editor.chain().focus().toggleBlockquote().run()">
+          <UiIcon name="blockquote" class="w-4 h-4" />
+        </button>
+        <span class="mx-0.5 h-4 w-px bg-gray-600" />
+        <button type="button" :class="[bubbleButton, { 'bg-gray-700 text-white': editor.isActive('link') }]" title="Link" @click="openLinkPicker">
+          <UiIcon name="link" class="w-4 h-4" />
+        </button>
+      </BubbleMenu>
     </div>
     <p v-if="error" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 

@@ -1,17 +1,37 @@
 <script setup lang="ts">
-import { type ArticleAdminDto, isScheduled, formatDateTime } from '~/types/article'
+import { type ArticleAdminDto, ArticleStatus, isScheduled, formatDateTime } from '~/types/article'
 
-defineProps<{
+const props = defineProps<{
   articles: ArticleAdminDto[]
   loading?: boolean
   /** Search or filters are active: the empty state says nothing matched instead of inviting a first article. */
   filtered?: boolean
+  /** Public website base URL (site setting); when set, live articles get a "view on site" link. */
+  siteUrl?: string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   edit: [article: ArticleAdminDto]
   delete: [article: ArticleAdminDto]
 }>()
+
+function editPath(article: ArticleAdminDto): string {
+  return `/articles/${article.id}/edit`
+}
+
+/** Live URL on the public site, only for articles that are published and not scheduled. */
+function publicUrl(article: ArticleAdminDto): string | null {
+  if (!props.siteUrl) return null
+  if (article.status !== ArticleStatus.Published || isScheduled(article.status, article.publishedAt)) return null
+  return `${props.siteUrl.replace(/\/+$/, '')}/blog/${article.slug}`
+}
+
+/** A click anywhere on the row opens the editor, except on its own links and buttons or while selecting text. */
+function onRowClick(event: MouseEvent, article: ArticleAdminDto) {
+  if ((event.target as HTMLElement).closest('a, button')) return
+  if (window.getSelection()?.toString()) return
+  emit('edit', article)
+}
 
 function formatDate(dateString: string | undefined): string {
   if (!dateString) return '-'
@@ -67,11 +87,19 @@ function formatDate(dateString: string | undefined): string {
         </tr>
       </thead>
       <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-        <tr v-for="article in articles" :key="article.id" class="hover:bg-gray-50 dark:hover:bg-gray-700">
+        <tr
+          v-for="article in articles"
+          :key="article.id"
+          class="group cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
+          @click="onRowClick($event, article)"
+        >
           <td class="px-6 py-4">
-            <div class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate max-w-xs">
+            <NuxtLink
+              :to="editPath(article)"
+              class="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate max-w-xs group-hover:text-primary-700 dark:group-hover:text-primary-300 focus:outline-none focus-visible:underline"
+            >
               {{ article.title }}
-            </div>
+            </NuxtLink>
             <div class="text-sm text-gray-500 dark:text-gray-400 truncate max-w-xs">
               /{{ article.slug }}
             </div>
@@ -97,21 +125,29 @@ function formatDate(dateString: string | undefined): string {
               {{ formatDate(article.publishedAt || article.createdAt) }}
             </template>
           </td>
-          <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-            <button
-              type="button"
-              class="text-primary-600 hover:text-primary-900 mr-4"
-              @click="$emit('edit', article)"
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300"
-              @click="$emit('delete', article)"
-            >
-              Delete
-            </button>
+          <td class="px-6 py-4 whitespace-nowrap text-right">
+            <div class="flex items-center justify-end gap-1">
+              <a
+                v-if="publicUrl(article)"
+                :href="publicUrl(article)!"
+                target="_blank"
+                rel="noopener"
+                class="p-1.5 rounded-md text-gray-400 hover:text-primary-600 hover:bg-gray-100 dark:text-gray-500 dark:hover:text-primary-300 dark:hover:bg-gray-600"
+                :title="`View “${article.title}” on the site`"
+                :aria-label="`View ${article.title} on the site`"
+              >
+                <UiIcon name="external-link" class="w-4 h-4" />
+              </a>
+              <button
+                type="button"
+                class="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 dark:text-gray-500 dark:hover:text-red-400 dark:hover:bg-red-900/30"
+                :title="`Delete “${article.title}”`"
+                :aria-label="`Delete ${article.title}`"
+                @click="emit('delete', article)"
+              >
+                <UiIcon name="trash" class="w-4 h-4" />
+              </button>
+            </div>
           </td>
         </tr>
       </tbody>
