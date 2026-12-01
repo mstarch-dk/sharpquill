@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CategoryDto, TagDto } from '~/types/api'
 import { countLayoutWords, countWords, readingMinutes } from '~/utils/editorStats'
-import { ArticleStatus, ContentType, isScheduled, formatDateTime, getStatusLabel, type ArticleCreateDto, type ArticleUpdateDto, type ArticleAdminDto, type FeaturedImageSize, type LayoutInputDto } from '~/types/article'
+import { ArticleStatus, ContentType, isScheduled, formatDateTime, getStatusLabel, type ArticleCreateDto, type ArticleUpdateDto, type ArticleAdminDto, type ArticleVersionDetailDto, type FeaturedImageSize, type LayoutInputDto } from '~/types/article'
 
 interface Props {
   article?: ArticleAdminDto
@@ -147,7 +147,30 @@ function publishNow() {
 
 useKeyboardShortcut('mod+s', submit)
 
-defineExpose({ isDirty, getFormData, markClean, submit })
+/** Loads a saved version's fields into the form (unsaved until the next save). */
+function applyVersion(version: ArticleVersionDetailDto) {
+  useLayoutMode.value = !!version.layout?.sections?.length
+  if (useLayoutMode.value) layoutData.value = structuredClone(toRaw(version.layout!))
+  else content.value = version.content ?? ''
+  excerpt.value = version.excerpt ?? ''
+  metaTitle.value = version.metaTitle ?? ''
+  metaDescription.value = version.metaDescription ?? ''
+  pageStyle.value = version.pageStyle ?? ''
+  featuredImageSize.value = version.featuredImageSize ?? 'medium'
+}
+
+/** The versioned fields as they are in the editor now, for comparing with saved versions. */
+const versionedFields = computed(() => ({
+  content: useLayoutMode.value ? null : content.value,
+  layout: useLayoutMode.value ? layoutData.value : null,
+  excerpt: excerpt.value,
+  metaTitle: metaTitle.value,
+  metaDescription: metaDescription.value,
+  pageStyle: pageStyle.value,
+  featuredImageSize: featuredImageSize.value
+}))
+
+defineExpose({ isDirty, getFormData, markClean, submit, applyVersion, versionedFields })
 
 // Title grows with its text (field-sizing does this natively where supported)
 const titleInput = ref<HTMLTextAreaElement | null>(null)

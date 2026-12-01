@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CategoryDto, TagDto } from '~/types/api'
-import type { ArticleAdminDto, ArticleUpdateDto } from '~/types/article'
+import type { ArticleAdminDto, ArticleUpdateDto, ArticleVersionDetailDto } from '~/types/article'
 import { saveToastMessage } from '~/utils/saveMessage'
 
 definePageMeta({
@@ -120,6 +120,12 @@ async function handlePreview() {
   }
 }
 
+function handleRestore(version: ArticleVersionDetailDto) {
+  formRef.value?.applyVersion(version)
+  activeTab.value = 'content'
+  toast.info(`Version ${version.versionNumber} is in the editor. Save to keep it.`)
+}
+
 async function handleVersionPublished() {
   // Reload article to get updated publishedVersionId
   try {
@@ -230,7 +236,10 @@ async function handleVersionPublished() {
         <ArticlesVersionHistory
           :article-id="articleId"
           :published-version-id="article.publishedVersionId"
+          :current="formRef?.versionedFields"
+          :refresh-key="article.totalVersions"
           @version-published="handleVersionPublished"
+          @restore="handleRestore"
         />
       </div>
     </template>
