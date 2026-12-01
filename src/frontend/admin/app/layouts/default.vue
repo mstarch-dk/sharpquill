@@ -32,6 +32,7 @@ const { isCollapsed } = useSidebarCollapse()
       </main>
     </div>
 
+    <LayoutCommandPalette />
     <UiToaster />
     <UiConfirmDialog />
   </div>

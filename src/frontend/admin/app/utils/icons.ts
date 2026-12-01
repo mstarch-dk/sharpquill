@@ -88,6 +88,10 @@ export const icons: Record<string, IconDef> = {
   'minimize': {
     paths: [{ d: 'M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25' }]
   },
+  'magnifying-glass': {
+    paths: [{ d: 'M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z' }],
+    strokeWidth: 2
+  },
   'external-link': {
     paths: [{ d: 'M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25' }],
     strokeWidth: 2

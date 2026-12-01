@@ -146,7 +146,7 @@ onMounted(loadVersions)
             variant="secondary"
             size="sm"
             :disabled="changes.length === 0"
-            title="Loads this version's content into the editor; nothing is saved until you save"
+            title="Puts this version's content back into the editor; it is then saved like any other edit"
             @click="handleRestore"
           >
             Restore to editor

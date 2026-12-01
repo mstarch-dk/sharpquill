@@ -123,7 +123,7 @@ async function handlePreview() {
 function handleRestore(version: ArticleVersionDetailDto) {
   formRef.value?.applyVersion(version)
   activeTab.value = 'content'
-  toast.info(`Version ${version.versionNumber} is in the editor. Save to keep it.`)
+  toast.info(`Version ${version.versionNumber} is back in the editor. It is saved like any other edit (autosave or Save).`)
 }
 
 async function handleVersionPublished() {

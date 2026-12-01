@@ -147,7 +147,7 @@ function publishNow() {
 
 useKeyboardShortcut('mod+s', submit)
 
-/** Loads a saved version's fields into the form (unsaved until the next save). */
+/** Loads a saved version's fields into the form; they are saved like any edit (autosave or Save). */
 function applyVersion(version: ArticleVersionDetailDto) {
   useLayoutMode.value = !!version.layout?.sections?.length
   if (useLayoutMode.value) layoutData.value = structuredClone(toRaw(version.layout!))

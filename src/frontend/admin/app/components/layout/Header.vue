@@ -3,17 +3,15 @@ const emit = defineEmits<{
   toggleSidebar: []
 }>()
 
-const { logout } = useAuth()
-const router = useRouter()
 const { isCollapsed, toggle: toggleCollapse } = useSidebarCollapse()
+const { open: openPalette } = useCommandPalette()
+const { siteUrl } = useSiteSettings()
 
-const isLoggingOut = ref(false)
-
-async function handleLogout() {
-  isLoggingOut.value = true
-  await logout()
-  router.push('/login')
-}
+// Shortcut hint in the platform's own notation
+const modKey = ref('Ctrl')
+onMounted(() => {
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) modKey.value = '⌘'
+})
 </script>
 
 <template>
@@ -47,17 +45,33 @@ async function handleLogout() {
         </NuxtLink>
       </div>
 
-      <!-- User menu -->
-      <div class="flex items-center gap-4">
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Command palette -->
         <button
           type="button"
-          class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 disabled:opacity-50"
-          :disabled="isLoggingOut"
-          @click="handleLogout"
+          class="flex items-center gap-2 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm text-gray-500 hover:border-gray-400 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200"
+          :title="`Search and jump (${modKey}+K)`"
+          @click="openPalette"
         >
-          <UiIcon name="logout" class="mr-1.5 h-4 w-4" />
-          {{ isLoggingOut ? 'Logging out...' : 'Logout' }}
+          <UiIcon name="magnifying-glass" class="h-4 w-4" />
+          <span class="hidden sm:inline">Search</span>
+          <kbd class="hidden rounded border border-gray-300 px-1 text-[10px] font-medium dark:border-gray-600 sm:inline">{{ modKey }} K</kbd>
         </button>
+
+        <!-- Public site -->
+        <a
+          v-if="siteUrl"
+          :href="siteUrl"
+          target="_blank"
+          rel="noopener"
+          class="hidden items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100 sm:flex"
+          title="Open the public website"
+        >
+          <UiIcon name="external-link" class="h-4 w-4" />
+          View site
+        </a>
+
+        <LayoutUserMenu />
       </div>
     </div>
   </header>
