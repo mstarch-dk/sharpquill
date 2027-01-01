@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   # Decides which jobs a change needs. Pull requests run only the parts they touch; pushes to main
-  # and workflow changes run everything (skipped jobs report as "skipped", which does not block a PR).
+  # and workflow changes run everything (a skipped job reports as "skipped", which does not block a PR,
+  # but a skipped matrix job never reports under the names of its entries: see frontend-untouched).
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -26,6 +27,7 @@ jobs:
       backend: ${{ steps.matrix.outputs.backend }}
       frontend: ${{ steps.matrix.outputs.frontend }}
       apps: ${{ steps.matrix.outputs.apps }}
+      untouched: ${{ steps.matrix.outputs.untouched }}
       images: ${{ steps.matrix.outputs.images }}
 
     steps:
@@ -63,6 +65,7 @@ jobs:
 
           apps=$(jq -nc --argjson web "$web" --argjson admin "$admin" \
             '[if $web then "web" else empty end, if $admin then "admin" else empty end]')
+          untouched=$(jq -c '["web", "admin"] - .' <<< "$apps")
           images=$(jq -nc --argjson backend "$backend" --argjson web "$web" --argjson admin "$admin" '[
             if $backend then {image: "api", context: ".", dockerfile: "docker/api/Dockerfile.prod"},
                              {image: "db-init", context: ".", dockerfile: "docker/db-init/Dockerfile"} else empty end,
@@ -74,6 +77,7 @@ jobs:
             echo "backend=$backend"
             echo "frontend=$([[ "$apps" != '[]' ]] && echo true || echo false)"
             echo "apps=$apps"
+            echo "untouched=$untouched"
             echo "images=$images"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -224,6 +228,22 @@ jobs:
           name: coverage-${{ matrix.app }}
           path: src/frontend/${{ matrix.app }}/coverage
           retention-days: 14
+
+  # "Frontend web" and "Frontend admin" are required on main. For an app that a change does not touch,
+  # the job above reports nothing, and GitHub would wait for the check for ever.
+  frontend-untouched:
+    name: Frontend ${{ matrix.app }}
+    needs: changes
+    if: needs.changes.outputs.untouched != '[]'
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    strategy:
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.untouched) }}
+
+    steps:
+      - run: echo "This change does not touch this app, so there is nothing to check."
 
   # Pull requests only: on main, publish-images.yml builds (and pushes) the same images.
   docker-build:
